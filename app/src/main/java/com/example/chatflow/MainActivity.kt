@@ -32,17 +32,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        // App opened / foregrounded -> Set Online
+    override fun onResume() {
+        super.onResume()
+        // User opens/returns to app -> Set ONLINE immediately
         FirebaseFirestoreDataSource().setUserOnlineStatus(true)
     }
 
-    override fun onStop() {
-        super.onStop()
-        // App backgrounded / closed -> Set Offline & record last seen
+    override fun onPause() {
+        super.onPause()
+        // User minimizes, closes, or swipes away app -> Set OFFLINE immediately
         FirebaseFirestoreDataSource().setUserOnlineStatus(false)
     }
 }
+
+
+
 
 

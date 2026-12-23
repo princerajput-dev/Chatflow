@@ -11,6 +11,7 @@ import com.example.chatflow.presentation.auth.LoginScreen
 import com.example.chatflow.presentation.auth.WelcomeScreen
 import com.example.chatflow.presentation.chat.ChatDetailScreen
 import com.example.chatflow.presentation.chat.ChatListScreen
+import com.example.chatflow.presentation.notification.NotificationScreen
 import com.example.chatflow.presentation.profile.ContactProfileScreen
 import com.example.chatflow.presentation.profile.ProfileScreen
 import com.example.chatflow.presentation.settings.SettingsScreen
@@ -50,6 +51,9 @@ fun ChatNavHost() {
                             },
                             onContactProfileClick = { userId, userName, userEmail ->
                                 backstack.add(ContactProfile(userId, userName, userEmail))
+                            },
+                            onNotificationClick = {
+                                backstack.add(NavKey.Notifications)
                             },
                             onSettingsClick = {
                                 backstack.add(NavKey.Settings)
@@ -126,6 +130,16 @@ fun ChatNavHost() {
                             },
                             onStartChatClick = { chatId, recipientName ->
                                 backstack.add(ChatDetail(chatId, recipientName))
+                            }
+                        )
+                    }
+
+                    is NavKey.Notifications -> {
+                        NotificationScreen(
+                            onBackClick = {
+                                if (backstack.size > 1) {
+                                    backstack.removeAt(backstack.size - 1)
+                                }
                             }
                         )
                     }

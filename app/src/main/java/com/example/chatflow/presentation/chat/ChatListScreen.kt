@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.chatflow.data.remote.AppNotificationDataSource
 import com.example.chatflow.data.remote.FirebaseAuthDataSource
 import com.example.chatflow.data.remote.FirebaseFirestoreDataSource
 
@@ -52,6 +53,7 @@ fun ChatListScreen(
     onChatClick: (chatId: String, recipientName: String) -> Unit,
     onProfileClick: () -> Unit = {},
     onContactProfileClick: (userId: String, userName: String, userEmail: String) -> Unit = { _, _, _ -> },
+    onNotificationClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {}
 ) {
@@ -59,9 +61,15 @@ fun ChatListScreen(
     val currentUserName =
         remember { FirebaseAuthDataSource().currentUser?.email?.substringBefore("@") ?: "Me" }
     val firestoreDataSource = remember { FirebaseFirestoreDataSource() }
+    val notificationDataSource = remember { AppNotificationDataSource() }
 
     val userList by firestoreDataSource.observeUsers(currentUserId)
         .collectAsState(initial = emptyList())
+
+    // Observe unread notifications count
+    val notificationList by notificationDataSource.observeNotifications(currentUserId)
+        .collectAsState(initial = emptyList())
+    val unreadNotificationsCount = remember(notificationList) { notificationList.count { !it.isRead } }
 
     var selectedFilter by remember { mutableStateOf("All") }
     var selectedDockTab by remember { mutableIntStateOf(0) } // 0: Chats, 1: Calls, 2: Community
@@ -116,16 +124,32 @@ fun ChatListScreen(
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Search Icon
                     GlassIconButton(
                         icon = Icons.Default.Search,
                         contentDescription = "Search",
                         onClick = {}
                     )
-                    GlassIconButton(
-                        icon = Icons.Outlined.PhotoCamera,
-                        contentDescription = "Camera",
-                        onClick = {}
-                    )
+
+                    // Notification Bell Icon with Red Unread Badge Dot
+                    Box {
+                        GlassIconButton(
+                            icon = Icons.Default.Notifications,
+                            contentDescription = "Notifications",
+                            onClick = onNotificationClick
+                        )
+                        if (unreadNotificationsCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(LiveRed)
+                            )
+                        }
+                    }
+
+                    // Settings Icon
                     GlassIconButton(
                         icon = Icons.Default.MoreVert,
                         contentDescription = "Settings",
@@ -431,14 +455,13 @@ private fun StoryAvatarItem(
                 )
             }
 
-            // My profile
             if (isMe) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .size(18.dp)
                         .clip(CircleShape)
-                        .background(Color.Transparent),
+                        .background(LiveRed),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

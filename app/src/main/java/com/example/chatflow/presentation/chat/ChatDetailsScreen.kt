@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Videocam
@@ -41,16 +42,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.example.chatflow.data.local.ChatDatabase
 import com.example.chatflow.data.remote.FirebaseFirestoreDataSource
-import com.example.chatflow.data.repository.ChatRepositoryImpl
+import com.example.chatflow.presentation.profile.UserProfileSheet
 
 val ChatGlassBg = Brush.verticalGradient(
     colors = listOf(Color(0xFF262933), Color(0xFF14151A), Color(0xFF0F1013))
-)
-val IncomingGlassBubble = Brush.horizontalGradient(
-    colors = listOf(Color(0xFF282B34), Color(0xFF1E2027))
-)
-val OutgoingGlassBubble = Brush.horizontalGradient(
-    colors = listOf(Color(0xFF383C47), Color(0xFF292C34))
 )
 val TimeGreen = Color(0xFF4CD964)
 
@@ -73,7 +68,12 @@ fun ChatDetailScreen(
     val context = LocalContext.current
     val database = remember { ChatDatabase.getDatabase(context) }
     val firestoreDataSource = remember { FirebaseFirestoreDataSource() }
-    val repository = remember { ChatRepositoryImpl(database.messageDao(), firestoreDataSource) }
+    val repository = remember {
+        com.example.chatflow.data.repository.ChatRepositoryImpl(
+            database.messageDao(),
+            firestoreDataSource
+        )
+    }
 
     val viewModel: ChatViewModel = viewModel(
         key = chatId,
@@ -94,29 +94,27 @@ fun ChatDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
-    //// Track initial load state per chat
-    var isInitialLoad by remember(chatId)
-    {
+    // Track initial load state per chat (Fixes initial open flickering)
+    var isInitialLoad by remember(chatId) {
         mutableStateOf(true)
     }
+
+    // Real-time Contact Profile Modal Sheet state
+    var showProfileSheet by remember { mutableStateOf(false) }
 
     // Real-Time Online Status & Last Seen for the recipient
     val userStatus by remember(chatId) {
         firestoreDataSource.observeUserStatus(chatId)
     }.collectAsState(initial = FirebaseFirestoreDataSource.UserStatus())
 
-    // Smooth Auto-Scroll to the newest message
+    // Smart Scroll: Instant jump on initial load, smooth scroll on new messages
     LaunchedEffect(uiState.message.size) {
         if (uiState.message.isNotEmpty()) {
-            if(isInitialLoad)
-            {
-                listState.scrollToItem(uiState.message.size-1)
+            if (isInitialLoad) {
+                listState.scrollToItem(uiState.message.size - 1)
                 isInitialLoad = false
-            }
-            else
-            {
-                // Smooth scroll ONLY when a new message arrives while actively chatting
-                listState.animateScrollToItem(uiState.message.size-1)
+            } else {
+                listState.animateScrollToItem(uiState.message.size - 1)
             }
         }
     }
@@ -149,7 +147,7 @@ fun ChatDetailScreen(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                // Clickable Contact Info Group (Avatar + Name -> Navigates to Contact Profile Screen)
+                // Clickable Contact Info Group (Avatar + Name)
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -230,7 +228,7 @@ fun ChatDetailScreen(
                     GlassIconButton(
                         icon = Icons.Default.MoreVert,
                         contentDescription = "More",
-                        onClick = { onContactProfileClick(chatId, recipientName, "$recipientName@chatflow.com") },
+                        onClick = { showProfileSheet = true },
                         size = 36.dp
                     )
                 }
@@ -276,6 +274,20 @@ fun ChatDetailScreen(
                 onSendClick = { viewModel.sendMessage() },
                 onAttachImageClick = { imagePickerLauncher.launch("image/*") },
                 modifier = Modifier.navigationBarsPadding()
+            )
+        }
+
+        // Clickable Contact Profile Modal Sheet
+        if (showProfileSheet) {
+            UserProfileSheet(
+                user = FirebaseFirestoreDataSource.UserItem(
+                    uid = chatId,
+                    email = "$recipientName@chatflow.com",
+                    displayName = recipientName
+                ),
+                userStatus = userStatus,
+                onDismissRequest = { showProfileSheet = false },
+                onStartChatClick = { showProfileSheet = false }
             )
         }
 
@@ -327,8 +339,20 @@ fun GlassMessageBubble(
     recipientName: String
 ) {
     val alignment = if (message.isFromMe) Alignment.CenterEnd else Alignment.CenterStart
-    val bubbleBrush = if (message.isFromMe) OutgoingGlassBubble else IncomingGlassBubble
-    val borderAlpha = if (message.isFromMe) 0.15f else 0.08f
+
+    val bubbleBrush = if (message.isFromMe) {
+        Brush.horizontalGradient(listOf(Color(0xFF3D4452), Color(0xFF2D323C)))
+    } else {
+        Brush.horizontalGradient(listOf(Color(0xFF282B34), Color(0xFF1E2027)))
+    }
+
+    val borderAlpha = if (message.isFromMe) 0.2f else 0.1f
+
+    val bubbleShape = if (message.isFromMe) {
+        RoundedCornerShape(topStart = 18.dp, topEnd = 4.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+    } else {
+        RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+    }
 
     Box(
         modifier = Modifier.fillMaxWidth(),
@@ -336,7 +360,7 @@ fun GlassMessageBubble(
     ) {
         Row(
             verticalAlignment = Alignment.Top,
-            modifier = Modifier.widthIn(max = 300.dp)
+            modifier = Modifier.widthIn(max = 290.dp)
         ) {
             if (!message.isFromMe) {
                 Box(
@@ -359,9 +383,9 @@ fun GlassMessageBubble(
 
             Column(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(bubbleShape)
                     .background(bubbleBrush)
-                    .border(1.dp, Color.White.copy(alpha = borderAlpha), RoundedCornerShape(20.dp))
+                    .border(1.dp, Color.White.copy(alpha = borderAlpha), bubbleShape)
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 if (!message.isFromMe) {
@@ -397,14 +421,27 @@ fun GlassMessageBubble(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
-                Text(
-                    text = message.timestamp,
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 10.sp,
-                    modifier = Modifier.align(Alignment.End)
-                )
+                Row(
+                    modifier = Modifier.align(Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = message.timestamp,
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 10.sp
+                    )
+                    if (message.isFromMe) {
+                        Icon(
+                            imageVector = Icons.Default.DoneAll,
+                            contentDescription = "Read",
+                            tint = TimeGreen,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -424,20 +461,24 @@ fun GlassMessageInputBar(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Multi-line Scrollable Glass Capsule Input Field
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(24.dp))
                 .background(Color.White.copy(alpha = 0.08f))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(28.dp))
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
+                .padding(horizontal = 14.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextField(
                 value = text,
                 onValueChange = onTextChange,
                 placeholder = { Text("Type here", color = Color(0xFF8E8E93)) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 40.dp, max = 120.dp), // Dynamically expands & scrolls when text is long
+                maxLines = 4,
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
                     unfocusedContainerColor = Color.Transparent,

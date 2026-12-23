@@ -25,8 +25,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.chatflow.data.remote.AppNotificationDataSource
 import com.example.chatflow.data.remote.FirebaseAuthDataSource
 import com.example.chatflow.data.remote.FirebaseFirestoreDataSource
+import kotlinx.coroutines.launch
 
 val ProfileGlassBg = Brush.verticalGradient(
     colors = listOf(Color(0xFF262933), Color(0xFF14151A), Color(0xFF0F1013))
@@ -42,7 +44,12 @@ fun ContactProfileScreen(
     onStartChatClick: (chatId: String, recipientName: String) -> Unit
 ) {
     val firestoreDataSource = remember { FirebaseFirestoreDataSource() }
+    val notificationDataSource = remember { AppNotificationDataSource() }
     val currentUserId = remember { FirebaseAuthDataSource().currentUser?.uid ?: "" }
+    val coroutineScope = rememberCoroutineScope()
+
+    var isSendingInvitation by remember { mutableStateOf(false) }
+    var invitationResult by remember { mutableStateOf<String?>(null) }
 
     // Real-time presence for this user
     val userStatus by remember(userId) {
@@ -190,7 +197,38 @@ fun ContactProfileScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(36.dp))
+            Spacer(modifier = Modifier.height(28.dp))
+
+            // Send Chat Invitation Button
+            OutlinedButton(
+                onClick = {
+                    coroutineScope.launch {
+                        isSendingInvitation = true
+                        val res = notificationDataSource.sendInvitation(userEmail)
+                        isSendingInvitation = false
+                        invitationResult = if (res.isSuccess) "Invitation Sent 📩" else res.exceptionOrNull()?.localizedMessage ?: "Failed to send"
+                    }
+                },
+                shape = RoundedCornerShape(28.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .padding(horizontal = 16.dp)
+            ) {
+                if (isSendingInvitation) {
+                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp))
+                } else {
+                    Text(
+                        text = invitationResult ?: "Send Chat Invitation 📩",
+                        color = Color.White,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Start Message Action Button
             Button(

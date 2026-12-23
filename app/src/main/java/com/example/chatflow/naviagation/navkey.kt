@@ -28,5 +28,8 @@ sealed interface NavKey {
     data object Settings : NavKey
 
     @Serializable
+    data object Notifications : NavKey
+
+    @Serializable
     data object Splash : NavKey
 }
